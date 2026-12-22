@@ -1,102 +1,69 @@
-# hukix
+# tajuk
 
-Use hukix when you want depth count on XML documents to fail loudly in CI instead of quietly in production.
+tajuk is an encoder and decoder for embedded `data:` addresses, inlining little assets and recovering them from markup.
 
-Depth count checks for XML documents (typescript, single file, no dependencies)
+## When inlining helps
 
+Embedding a small graphic avoids a round trip, but a big payload delays the first paint. Encoding overhead and lost independent caching move the break-even point down. Both figures are shown to inform the decision.
 
-## Documentation
-
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about depth count
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/tahuq/hukix/releases) and [wiki](https://github.com/tahuq/hukix/wiki)
-
-## The problem
-
-What goes wrong in practice: attribute order is not significant, so canonical form needs sorting; and separately, whitespace between elements may or may not be significant.
-
-## Setup
+## Usage
 
 ```sh
-npm install github:tahuq/hukix
+tajuk encode dot.png
+tajuk inline theme.css -o theme.built.css --under 4kb
+tajuk extract legacy.html --to recovered/
 ```
 
-Zero dependencies; requires Node 20 or newer.
+Inlining rewrites stylesheet references for assets under your threshold.
 
-## Quick start
+## SVG specifics
 
-```sh
-npx hukix sample.xml
-```
+For vector images, escaping a few symbols beats base64 both raw and after gzip. It measures both and keeps the lighter. Attribute quoting is adjusted to nest safely in CSS.
 
-From code:
+## Media types
 
-```ts
-import { run } from "./index";
+The type is decided from the file's leading bytes and the extension is used only as a fallback. A wrong type makes some browsers ignore the resource with no console message. Textual payloads declare their encoding.
 
-process.exitCode = run(["--apply", "sample.xml"]);
-```
+## Extraction
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Recovery saves every blob under a content derived name and points the source at it. Identical payloads are written once, which often reveals the same image pasted into a stylesheet a dozen times. Malformed values are reported with their position and left in place.
 
-## Command-line options
+## Report
 
-| Option | Effect |
-|---|---|
-| `--apply` | write fixes to a new file |
-| `--first N` | check only the first N elements |
-| `--json` | emit a JSON array of findings |
-| `--stop` | halt after the first failing check |
+Every asset is listed with raw, encoded and net compressed impact. A negative saving is flagged. Preview without changes is available.
 
-## Checks
+## CSP impact
 
-- External entities can read local files if the parser resolves them (XXE).
-- CDATA sections and escaped text are equivalent after parsing.
-- Namespace prefixes are arbitrary; only the URI identifies the namespace.
-- An XML declaration's encoding must match the actual bytes.
+A content security policy without `data:` in the image or font source list will block inlined assets. A note is printed, and widening script sources that way is advised against.
 
-## Common questions
+## Process result
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+Zero for complete runs, one for partial, two for absent files.
 
-**Same input, same output?**
-Yes, byte for byte.
+## Source maps
 
+Line numbers in the stylesheet are preserved because each replacement stays on its line, so existing source maps remain roughly correct.
 
-## Not supported
+## Installing
 
-No automatic repair of broken elements; they are listed instead.
+It is a single script with no dependencies. Image dimensions are not altered and no recompression takes place; run your image optimiser first.
 
-## Reporting issues
+## Fonts
 
-Open an issue with the smallest element that shows the problem.
+Web fonts are rarely worth inlining, since even a subset is large and delays every visitor's first paint, including those who already have it cached. The tool excludes them unless `--fonts` is passed.
 
-## Reference
+## Batch encoding
 
-Attribute order is not significant, so canonical form needs sorting. Whitespace between elements may or may not be significant. External entities can read local files if the parser resolves them (XXE). CDATA sections and escaped text are equivalent after parsing. Namespace prefixes are arbitrary; only the URI identifies the namespace. An XML declaration's encoding must match the actual bytes.
+Given a directory, `encode` emits a JSON map from filename to URI, convenient for a build step that generates a module of embedded icons. The keys are sorted so the output does not churn between builds.
 
-## Example run
+## Limits in practice
 
-```
-[WARN] hukix element=1 attribute order is not significant, so canonical form needs 
-[FIXABLE] hukix element=2 whitespace between elements may or may not be significant
-[WARN] hukix element=3 external entities can read local files if the parser resolve
-[FIXABLE] hukix element=4 CDATA sections and escaped text are equivalent after parsing
-[FIXABLE] hukix element=5 namespace prefixes are arbitrary; only the URI identifies th
-```
+Some older tools truncate very long attribute values, and email clients vary widely in whether they show inlined images at all. For messages, attached images referenced by content id are the more reliable route.
 
-## How it is tested
+## Verifying
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Test the result with source assets renamed, to prove no leftover references remain.
 
-## Principles
+## Encoding check
 
-Everything is a command-line option. Stable ordering of results. Fails closed; options open it up.
-
-## Releases
-
-- 0.1.0 published as a GitHub release.
+A round trip confirms every payload matches its file prior to saving.
